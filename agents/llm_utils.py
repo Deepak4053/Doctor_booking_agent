@@ -16,7 +16,9 @@ load_dotenv()
 MAX_ROUNDS = 6
 PROMPT = """You handle appointment scheduling only. Use one tool at a time.
 Use list_doctors to resolve names and specialties. Use check_availability to
-compare dates and providers, including for earliest/latest requests. The first
+compare dates and providers, including for earliest/latest requests.
+For earliest requests always propose the first available slot, including when
+you have to check the next day. For an unavailable exact time omit slot. The first
 date is tomorrow. Keep prior choices unless changed. Never choose a doctor or
 time arbitrarily. Use propose_booking to hand back a complete or partial
 selection. Omit time when the patient wants to see choices. If a requested
@@ -101,7 +103,7 @@ def run_tools(client, state, dates):
     )
     for _ in range(MAX_ROUNDS):
         response = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+            model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             contents=contents,
             config=config,
         )
@@ -134,7 +136,7 @@ def run_tools(client, state, dates):
                 types.Part.from_function_response(name=call.name, response=result)
             )
             parts[-1].function_response.id = call.id
-        contents.append(types.Content(role="tool", parts=parts))
+        contents.append(types.Content(role="user", parts=parts))
     raise ValueError("No valid selection")
 
 

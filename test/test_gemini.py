@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -36,6 +37,7 @@ class GeminiTests(unittest.TestCase):
             self.assertIn(b"functionDeclarations", request.content)
             if name == "propose_booking":
                 self.assertIn(b"functionResponse", request.content)
+                self.assertEqual(json.loads(request.content)["contents"][-1]["role"], "user")
                 self.assertIn(b"1:00 PM", request.content)
             part = {"functionCall": {"name": name, "args": params}}
             return httpx.Response(
