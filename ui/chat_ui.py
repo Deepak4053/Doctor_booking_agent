@@ -4,6 +4,7 @@ import uuid
 # Adjust imports based on your actual file structure
 from agents.booking_agent import process_message
 from data.db import init_db
+from agents.llm_utils import configured
 from agents.state import create_initial_state
 
 
@@ -86,6 +87,12 @@ def run_chat_ui():
         "Try “Dr. Verma tomorrow at 1 PM” or “Earliest dermatologist”. Type “start over” to reset."
     )
     st.markdown("---")
+    st.caption(
+        "Gemini scheduling enabled. Free-text scheduling requests go to Google. "
+        "Enter contact details only when prompted."
+        if configured()
+        else "Local scheduling mode. Set GEMINI_API_KEY to enable Gemini."
+    )
     if not st.session_state.initialized:
         # Pass a hidden "hi" to trigger the greeting node immediately
         handle_user_input("Hi")

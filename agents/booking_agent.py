@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 from langgraph.graph import END, StateGraph
 
+from agents import llm_utils
 from agents.state import BookingState, create_initial_state
 from data import db
 from services.doctor_service import generate_time_slots, parse_time_slot
@@ -55,6 +56,29 @@ def interpret(state: BookingState):
     if stage == "confirm" and text in {"yes", "confirm"}:
         state["approved"] = True
         return state
+
+    # Keep patient fields, explicit approvals and UI buttons local.
+    local = (
+        stage in {"collect_name", "collect_phone"} or raw in state["available_options"]
+    )
+    if llm_utils.configured() and not local:
+        choice = llm_utils.choose(state, days())
+        if choice is None:
+            state["notice"] = "Gemini unavailable. Using local booking rules. "
+        elif choice.get("discard"):
+            return reply(state, "cancelled", "Pending request discarded.")
+        elif choice.get("menu"):
+            state.update(
+                selected_speciality=None,
+                selected_doctor=None,
+                selected_slot=None,
+                selected_date=None,
+                earliest=False,
+            )
+            return state
+        else:
+            state.update(choice)
+            return state
 
     doctors = db.get_all_doctors()
     matches = [
@@ -118,7 +142,7 @@ def interpret(state: BookingState):
                 )
             state["customer_phone"] = raw
         elif text != "book appointment":
-            state["notice"] = "Please check the details below. "
+            state["notice"] += "Please check the details below. "
     return state
 
 

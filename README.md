@@ -11,14 +11,30 @@ before confirming by typing “day after tomorrow” or “2 PM”. Use “start
 to clear selections or “cancel” to discard a pending request. Existing
 appointments cannot be cancelled through chat.
 
-Each turn runs the LangGraph in `agents/booking_agent.py`. It interprets
-known phrases locally, chooses the next missing detail, searches SQLite,
-and rechecks availability on explicit Yes or Confirm. A conflict returns
-to planning. Streamlit holds conversation state. No model key is required.
-The older router, nodes, and LLM helper are outside this execution path.
-Use synthetic data for testing. Chat history contains contact details.
+## Gemini tool calling
 
-Run `python -m unittest discover -v` for isolated booking tests.
+Use Python 3.11+ and install requirements below. Copy `.env.example` to
+`.env` in the project root and set `GEMINI_API_KEY` to a fresh Google AI Studio
+key. Set `GEMINI_MODEL` to a function-calling model available to your account.
+Restart Streamlit after changes. Without a key, scheduling uses local rules.
+
+Try “Find the latest available skin appointment tomorrow”. On free-text
+scheduling turns, LangGraph calls Gemini with the current request, selected
+appointment fields and two dates. Gemini can list doctors, compare live
+openings, propose a booking, display choices or discard the draft. Tool
+results go back to Gemini for up to six model requests per turn. The app
+validates proposals and handles unavailable models with local rules.
+
+Buttons, name and phone collection, and final approval stay local. Use
+“start over” to change plans during contact collection. Only an explicit
+Yes or Confirm following review can trigger a database write. The app
+checks availability again before saving. Streamlit holds conversation state.
+Use synthetic data for demos. Free text can include sensitive information
+and is sent to Google during scheduling. Chat history and SQLite may contain
+contact details. Review data processing requirements before real patient use.
+
+Run `python -m unittest discover -v` for isolated tests with simulated Gemini
+HTTP responses.
 
 ## ✨ Features
 - 👨‍⚕️ Search doctors by specialization

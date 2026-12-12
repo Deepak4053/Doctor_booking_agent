@@ -10,6 +10,7 @@ from data import db
 
 class BookingTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict("os.environ", {"GEMINI_API_KEY": ""}))
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         path = patch.object(db, "DB_PATH", directory.name + "/test.db")
