@@ -77,3 +77,10 @@ class BookingTests(unittest.TestCase):
         self.assertEqual(self.say("123"), "collect_phone")
         self.assertEqual(self.say("start over"), "greeting")
         self.assertIsNone(self.state["customer_name"])
+
+    def test_patient_can_share_doctor_surname(self):
+        self.assertEqual(
+            self.say("earliest dermatologist", "Jane Sharma"), "collect_phone"
+        )
+        self.assertEqual(self.state["selected_doctor"], "Dr. Pranjal Verma")
+        self.assertNotIn("Jane Sharma", str(self.state["trace_history"]))

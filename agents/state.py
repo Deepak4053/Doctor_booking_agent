@@ -18,6 +18,8 @@ class BookingState(TypedDict):
     earliest: NotRequired[bool]
     approved: NotRequired[bool]
     action: NotRequired[str]
+    trace: NotRequired[list[str]]
+    trace_history: NotRequired[list[list[str]]]
     notice: NotRequired[str]
 
 

@@ -3,25 +3,21 @@
 import re
 import sqlite3
 import uuid
-from datetime import date, timedelta
+from services.appointments import available, days
 
 from langgraph.graph import END, StateGraph
 
 from agents import llm_utils
 from agents.state import BookingState, create_initial_state
 from data import db
-from services.doctor_service import generate_time_slots, parse_time_slot
-
-
-def days():
-    today = date.today()
-    return [(today + timedelta(days=i)).isoformat() for i in (1, 2)]
+from services.doctor_service import parse_time_slot
 
 
 def reply(state, stage, message, options=()):
     state.update(
         stage=stage, available_options=list(options), action="stop", approved=False
     )
+    state["trace"].append("Result • " + stage.replace("_", " "))
     state["messages"].append(
         {"role": "assistant", "content": state.pop("notice", "") + message}
     )
@@ -54,16 +50,32 @@ def interpret(state: BookingState):
             )
         return state
     if stage == "confirm" and text in {"yes", "confirm"}:
+        state["trace"].append("Patient approved • recheck before saving")
         state["approved"] = True
         return state
 
-    # Keep patient fields, explicit approvals and UI buttons local.
-    local = (
-        stage in {"collect_name", "collect_phone"} or raw in state["available_options"]
-    )
+    # Names can also be doctor surnames. Handle contact fields before scheduling.
+    if stage == "collect_name":
+        if not re.fullmatch(r"[^\W\d_]+(?:[ .'’-]+[^\W\d_]+)*", raw) or text in {
+            "yes",
+            "no",
+            "confirm",
+        }:
+            return reply(state, stage, "Please enter the patient's name.")
+        state["customer_name"] = raw
+    elif stage == "collect_phone":
+        if not re.fullmatch(r"\+?\d{7,15}", raw):
+            return reply(state, stage, "Enter 7–15 digits, optionally starting with +.")
+        state["customer_phone"] = raw
+    if stage in {"collect_name", "collect_phone"}:
+        state["trace"].append("Contact field validated locally")
+        return state
+    local = raw in state["available_options"]
     if llm_utils.configured() and not local:
+        state["trace"].append("Gemini • request scheduling tools")
         choice = llm_utils.choose(state, days())
         if choice is None:
+            state["trace"].append("Gemini unavailable • local fallback")
             state["notice"] = "Gemini unavailable. Using local booking rules. "
         elif choice.get("discard"):
             return reply(state, "cancelled", "Pending request discarded.")
@@ -80,6 +92,7 @@ def interpret(state: BookingState):
             state.update(choice)
             return state
 
+    state["trace"].append("Local input handling")
     doctors = db.get_all_doctors()
     matches = [
         d
@@ -127,21 +140,7 @@ def interpret(state: BookingState):
     elif earliest:
         state.update(selected_slot=None, earliest=True)
     elif not (matches or day):
-        if stage == "collect_name":
-            if not re.fullmatch(r"[^\W\d_]+(?:[ .'’-]+[^\W\d_]+)*", raw) or text in {
-                "yes",
-                "no",
-                "confirm",
-            }:
-                return reply(state, stage, "Please enter the patient's name.")
-            state["customer_name"] = raw
-        elif stage == "collect_phone":
-            if not re.fullmatch(r"\+?\d{7,15}", raw):
-                return reply(
-                    state, stage, "Enter 7–15 digits, optionally starting with +."
-                )
-            state["customer_phone"] = raw
-        elif text != "book appointment":
+        if text != "book appointment":
             state["notice"] += "Please check the details below. "
     return state
 
@@ -184,12 +183,8 @@ def search(state: BookingState):
         return state
     dates = [state["selected_date"]] if state["selected_date"] else days()
     for day in dates:
-        booked = db.get_bookings_by_doctor_and_date(doctor[0], day)
-        slots = [
-            s
-            for s in generate_time_slots(doctor[3])
-            if parse_time_slot(s) not in booked
-        ]
+        slots = available(doctor[0], doctor[3], day)
+        state["trace"].append(f"Checked {doctor[1]} on {day} • {len(slots)} openings")
         if slots:
             break
     if not slots:
@@ -249,6 +244,7 @@ def save(state: BookingState):
             notice="Could not reserve that time. ",
         )
         return state
+    state["trace"].append("SQLite • booking committed")
     state["booking_id"] = booking_id
     return reply(
         state,
@@ -283,14 +279,17 @@ def process_message(state, user_message, thread_id="default"):
         return state
     turn = {
         **state,
+        "trace": [],
         "messages": [*state["messages"], {"role": "user", "content": user_message}],
     }
     try:
-        return booking_graph.invoke(turn)
+        result = booking_graph.invoke(turn)
     except sqlite3.Error:
-        return reply(
+        result = reply(
             turn,
             state["stage"],
             "Database unavailable. Please retry.",
             state["available_options"],
         )
+    result["trace_history"] = [*state.get("trace_history", []), result["trace"]][-8:]
+    return result

@@ -10,7 +10,7 @@ from google import genai
 from google.genai import errors, types
 
 from data import db
-from services.doctor_service import generate_time_slots, parse_time_slot
+from services.appointments import available
 
 load_dotenv()
 MAX_ROUNDS = 6
@@ -41,12 +41,8 @@ def run_tools(client, state, dates):
         """Return available slots for one doctor ID and ISO date."""
         if doctor_id not in doctors or day not in dates:
             return {"error": "Choose a listed doctor and supported date"}
-        taken = db.get_bookings_by_doctor_and_date(doctor_id, day)
-        slots = [
-            s
-            for s in generate_time_slots(doctors[doctor_id][3])
-            if parse_time_slot(s) not in taken
-        ]
+        slots = available(doctor_id, doctors[doctor_id][3], day)
+        state["trace"].append(f"{doctor_id} on {day} • {len(slots)} openings")
         checked[doctor_id, day] = slots
         return {"slots": slots}
 
@@ -126,6 +122,7 @@ def run_tools(client, state, dates):
             ):
                 result = {"error": "Return one final selection separately"}
             else:
+                state["trace"].append("Tool • " + call.name)
                 result = tools[call.name](**args)
             if "error" not in result and call.name in (
                 "propose_booking",
