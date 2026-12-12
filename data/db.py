@@ -103,7 +103,7 @@ def create_booking(doctor_id, customer_id, date, time):
         WHERE doctor_id=?
         AND appointment_date=?
         AND appointment_time=?
-        AND status='CONFIRMED'
+        AND UPPER(status)='CONFIRMED'
         """, (doctor_id, date, time)).fetchone()
 
         if exists:
@@ -138,10 +138,10 @@ def get_bookings_by_doctor_and_date(doctor_id, date):
         FROM bookings
         WHERE doctor_id=?
         AND appointment_date=?
-        AND status='CONFIRMED'
+        AND UPPER(status)='CONFIRMED'
         """, (doctor_id, date)).fetchall()
 
-    return [r[0] for r in rows]
+    return [normalize_time(r[0]) for r in rows]
 
 def get_booking_by_id(booking_id):
     with get_connection() as conn:
@@ -186,7 +186,7 @@ def save_new_booking(booking_data):
         WHERE doctor_id=?
         AND appointment_date=?
         AND appointment_time=?
-        AND status='CONFIRMED'
+        AND UPPER(status)='CONFIRMED'
         """, (
             doctor_id,
             booking_data["appointment_date"],
@@ -212,3 +212,11 @@ if __name__ == "__main__":
     print("Initializing database...")
     init_db()
     print("Done.")
+
+
+def normalize_time(value):
+    """Read both legacy chat values and 24-hour service values."""
+    from datetime import datetime
+    if value.upper().endswith(("AM", "PM")):
+        return datetime.strptime(value, "%I:%M %p").strftime("%H:%M")
+    return value
